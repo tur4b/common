@@ -1,0 +1,40 @@
+package {{package}};
+
+// Use jakarta.persistence or javax.persistence to match existing entities.
+// This file is an illustration. Replace every placeholder.
+// Do not copy the identifier strategy, column lengths, or relationships
+// unless they match this project's existing entities.
+// Do not add Lombok @Data, @EqualsAndHashCode, auditing, @Version,
+// or associations that the entity design does not require.
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+
+@Getter // lombok annotation
+@Setter // lombok annotation
+@Entity
+@Table(name = "{{table_name}}")
+public class {{EntityName}} {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY) // replace with the project's strategy
+    private {{IdType}} id;
+
+    @Column(name = "{{column_name}}", nullable = false, length = 255) // set nullability and length from the specification
+    private String {{fieldName}};
+
+    protected {{EntityName}}() {
+        // Required by JPA.
+    }
+
+    public {{EntityName}}(String {{fieldName}}) {
+        this.{{fieldName}} = {{fieldName}};
+    }
+
+    // Equality: follow references/jpa-guidelines.md and the surrounding entities.
+    // Do not hash a generated id that is still null.
+}
