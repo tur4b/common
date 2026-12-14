@@ -1,0 +1,144 @@
+services:
+
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.17.0
+    container_name: elasticsearch
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - ES_JAVA_OPTS=-Xms1g -Xmx1g
+    ports:
+      - "9200:9200"
+    volumes:
+      - elasticsearch_data:/usr/share/elasticsearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:9200/_cluster/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+    networks:
+      - elastic-network
+
+  kibana:
+    image: docker.elastic.co/kibana/kibana:8.17.0
+    container_name: kibana
+    environment:
+      ELASTICSEARCH_HOSTS: '["http://elasticsearch:9200"]'
+      SERVER_HOST: "0.0.0.0"
+    ports:
+      - "5601:5601"
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    networks:
+      - elastic-network
+
+  apm-server:
+    image: docker.elastic.co/apm/apm-server:8.17.0
+    container_name: apm-server
+    user: root
+    command: [ "--strict.perms=false", "-e" ]
+
+    env_file:
+      - .env
+
+    volumes:
+      - ./infra/apm-server/apm-server.yml:/usr/share/apm-server/apm-server.yml:ro
+
+    ports:
+      - "8200:8200"
+
+    networks:
+      - elastic-network
+
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+
+  loki:
+    image: grafana/loki:3.7.0
+    container_name: loki
+    command:
+      - -config.file=/etc/loki/loki-config.yaml
+    ports:
+      - "127.0.0.1:3100:3100"
+    volumes:
+      - ./infra/loki/loki-config.yaml:/etc/loki/loki-config.yaml:ro
+      - loki-data:/loki
+    networks:
+      - elastic-network
+
+  alloy:
+    image: grafana/alloy:v1.22.0
+    container_name: alloy
+    command:
+      - run
+      - --server.http.listen-addr=0.0.0.0:12345
+      - --storage.path=/var/lib/alloy/data
+      - /etc/alloy/config.alloy
+    volumes:
+      - ./infra/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock
+      - alloy-data:/var/lib/alloy/data
+    depends_on:
+      - loki
+    networks:
+      - elastic-network
+
+  grafana:
+    image: grafana/grafana:13.3.3
+    container_name: grafana
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin123
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./infra/grafana/provisioning:/etc/grafana/provisioning:ro
+    depends_on:
+      - loki
+    networks:
+      - elastic-network
+
+  test-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: test-service:local
+    container_name: test-service
+    environment:
+      JAVA_TOOL_OPTIONS: "-javaagent:/opt/elastic-apm-agent.jar"
+
+      ELASTIC_APM_SERVICE_NAME: test-service
+      ELASTIC_APM_SERVER_URL: http://apm-server:8200
+      ELASTIC_APM_SECRET_TOKEN: 9f3a7c2e8b1d6a4f0c5e9b2d7a1f8c6e3d9b4a2f7c1e5d8b6a0f3c9e2d7b1a4c
+      ELASTIC_APM_ENVIRONMENT: local
+      ELASTIC_APM_APPLICATION_PACKAGES: com.tur4b
+      ELASTIC_APM_TRANSACTION_SAMPLE_RATE: "1.0"
+      ELASTIC_APM_ENABLE_LOG_CORRELATION: "true"
+
+    ports:
+      - "8080:8080"
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+    depends_on:
+      - apm-server
+    networks:
+      - elastic-network
+
+volumes:
+  loki-data:
+  alloy-data:
+  grafana-data:
+  elasticsearch_data:
+    driver: local
+
+networks:
+  elastic-network:
+    driver: bridge

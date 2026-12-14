@@ -1,0 +1,60 @@
+plugins {
+    id 'java'
+    id 'org.springframework.boot' version '3.4.13'
+    id 'io.spring.dependency-management' version '1.1.7'
+}
+ext {
+    elasticApmVersion = '1.57.2'
+}
+
+group = 'com.tur4b'
+version = '1.0.0'
+description = 'spring-trace-apm'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(25)
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation 'org.springframework.boot:spring-boot-starter-actuator'
+    implementation 'org.springframework.boot:spring-boot-starter-webflux'
+
+    //    APM Agent API dependency for custom instrumentation
+    implementation "co.elastic.apm:apm-agent-api:${elasticApmVersion}"
+
+    compileOnly 'org.projectlombok:lombok'
+    annotationProcessor 'org.projectlombok:lombok'
+    testCompileOnly 'org.projectlombok:lombok'
+    testAnnotationProcessor 'org.projectlombok:lombok'
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+}
+
+tasks.named('bootRun') {
+    jvmArgs = [
+            "-javaagent:${rootProject.projectDir}/opt/elastic-apm-agent-1.57.2.jar"
+    ]
+
+    environment 'ELASTIC_APM_SERVICE_NAME', 'test-service'
+    environment 'ELASTIC_APM_SERVER_URL', 'http://localhost:8200'
+    environment 'ELASTIC_APM_SECRET_TOKEN',
+            System.getenv('APM_SECRET_TOKEN') ?: ''
+
+    environment 'ELASTIC_APM_ENVIRONMENT', 'prod'
+    environment 'ELASTIC_APM_APPLICATION_PACKAGES', 'com.tur4b'
+    environment 'ELASTIC_APM_TRANSACTION_SAMPLE_RATE', '1.0'
+    environment 'ELASTIC_APM_ENABLE_LOG_CORRELATION', 'true'
+
+}
+
+tasks.named('bootJar') {
+    archiveFileName = 'app.jar'
+}

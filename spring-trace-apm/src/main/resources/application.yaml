@@ -1,0 +1,11 @@
+spring:
+  application:
+    name: spring-trace-apm
+logging:
+  pattern:
+    correlation: "[${spring.application.name:},%X{trace.id:-},%X{transaction.id:-}, %X{span.id:-}] "
+
+management:
+  tracing:
+    sampling:
+      probability: 1.0
